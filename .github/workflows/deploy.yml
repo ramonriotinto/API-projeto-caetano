@@ -25,77 +25,61 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Setup SSH with passphrase
+      - name: Install SSH tools
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key
-          chmod 600 ~/.ssh/ec2_key
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+
+      - name: Process SSH key and deploy
+        env:
+          SSH_PASSPHRASE: ${{ secrets.EC2_SSH_PASSPHRASE }}
+        run: |
+          set -e
+          echo "🔧 Processando chave SSH..."
           
-          # Adicionar o host ao known_hosts
+          # Salvar chave com passphrase
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key_encrypted
+          chmod 600 ~/.ssh/ec2_key_encrypted
+          
+          # Remover passphrase (se conhecida)
+          if [ -n "$SSH_PASSPHRASE" ]; then
+            echo "🔑 Removendo passphrase da chave..."
+            ssh-keygen -p -f ~/.ssh/ec2_key_encrypted -N "$SSH_PASSPHRASE" -P "$SSH_PASSPHRASE" || echo "⚠️  Não foi possível remover passphrase"
+          fi
+          
+          # Adicionar host conhecido
           ssh-keyscan -H ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
           
-          # Configurar SSH para usar a chave
-          cat >> ~/.ssh/config << EOF
-          Host ec2
-            HostName ${{ secrets.REMOTE_HOST }}
-            User ${{ secrets.REMOTE_USER }}
-            IdentityFile ~/.ssh/ec2_key
-            StrictHostKeyChecking no
-          EOF
-
-      - name: Test SSH connection
-        run: |
-          # Testar conexão (isso falhará se precisar de passphrase, mas é útil para debug)
-          ssh -o ConnectTimeout=10 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "echo 'SSH connection successful'" || echo "SSH connection failed - may need passphrase"
-
-      - name: Deploy using SSH with passphrase handling
-        run: |
-          # Usar sshpass se tiver passphrase, ou criar uma chave sem passphrase temporariamente
-          echo "🔄 Tentando implantação..."
+          echo "🚀 Iniciando deploy..."
           
           # Parar aplicação existente
-          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
-            echo '🛑 Parando aplicação existente...'
-            sudo pkill -f java || true
-            sudo pkill -f screen || true
-            echo '✅ Processos finalizados'
-          " || echo "⚠️  Comando de parada pode ter falhado devido a passphrase"
-
-      - name: Upload JAR file
-        run: |
-          echo "📤 Enviando arquivo JAR..."
-          scp -o ConnectTimeout=30 -i ~/.ssh/ec2_key \
-            build/libs/projetoC-0.0.1-SNAPSHOT.jar \
-            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/
-
-      - name: Start application
-        run: |
-          echo "🚀 Iniciando aplicação..."
-          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
-            cd /home/ubuntu/backend/
-          
-            # Verificar se o arquivo chegou
-            if [ ! -f 'projetoC-0.0.1-SNAPSHOT.jar' ]; then
-              echo '❌ ERRO: Arquivo JAR não encontrado no servidor!'
-              ls -la
-              exit 1
-            fi
-          
-            echo '📦 Arquivo JAR encontrado, iniciando aplicação...'
-          
-            # Matar qualquer processo Java existente
+          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            echo '🛑 Parando aplicação...'
             sudo pkill -f java || true
             sleep 2
+            echo '✅ Aplicação parada'
+          " || echo "⚠️  Ignorando erro na parada"
           
-            # Iniciar a aplicação
+          # Fazer upload do JAR
+          echo "📤 Enviando arquivo JAR..."
+          scp -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted \
+            build/libs/projetoC-0.0.1-SNAPSHOT.jar \
+            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/ || exit 1
+          
+          # Iniciar aplicação
+          echo "🎯 Iniciando nova aplicação..."
+          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            cd /home/ubuntu/backend/
+            echo '📋 Conteúdo do diretório:'
+            ls -la
+            echo '🚀 Iniciando aplicação Java...'
             nohup java -jar projetoC-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
-          
-            # Aguardar e verificar
+            echo '⏳ Aguardando inicialização...'
             sleep 10
-            echo '📊 Status da aplicação:'
+            echo '📊 Processos Java:'
             ps aux | grep java
-            echo '--- Últimas linhas do log ---'
-            tail -20 app.log || echo 'Log ainda não disponível'
-          
-            echo '✅ Implantação concluída!'
+            echo '📄 Últimas linhas do log:'
+            tail -10 app.log
+            echo '✅ Deploy concluído com sucesso!'
           "
