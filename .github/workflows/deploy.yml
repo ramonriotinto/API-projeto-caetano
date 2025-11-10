@@ -25,61 +25,73 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Install SSH tools
+      - name: Setup SSH with public key authentication
         run: |
-          sudo apt-get update
-          sudo apt-get install -y sshpass
-
-      - name: Process SSH key and deploy
-        env:
-          SSH_PASSPHRASE: ${{ secrets.EC2_SSH_PASSPHRASE }}
-        run: |
-          set -e
-          echo "🔧 Processando chave SSH..."
-          
-          # Salvar chave com passphrase
           mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key_encrypted
-          chmod 600 ~/.ssh/ec2_key_encrypted
+          chmod 700 ~/.ssh
           
-          # Remover passphrase (se conhecida)
-          if [ -n "$SSH_PASSPHRASE" ]; then
-            echo "🔑 Removendo passphrase da chave..."
-            ssh-keygen -p -f ~/.ssh/ec2_key_encrypted -N "$SSH_PASSPHRASE" -P "$SSH_PASSPHRASE" || echo "⚠️  Não foi possível remover passphrase"
+          # Salvar a chave pública
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_rsa.pub
+          chmod 644 ~/.ssh/id_rsa.pub
+          
+          # Se você também tiver a chave privada sem passphrase, pode tentar:
+          if [ -n "${{ secrets.EC2_SSH_PRIVATE_KEY }}" ]; then
+            echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+            chmod 600 ~/.ssh/id_rsa
           fi
           
-          # Adicionar host conhecido
+          # Adicionar o host aos known hosts
           ssh-keyscan -H ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
           
-          echo "🚀 Iniciando deploy..."
-          
-          # Parar aplicação existente
-          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
-            echo '🛑 Parando aplicação...'
-            sudo pkill -f java || true
+          echo "🔑 Configuração SSH concluída"
+
+      - name: Test SSH connection with public key
+        run: |
+          echo "🔍 Testando conexão SSH..."
+          ssh -o ConnectTimeout=10 -o BatchMode=yes \
+            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} \
+            "echo '✅ Conexão SSH bem-sucedida!'" || echo "❌ Falha na conexão SSH"
+
+      - name: Stop existing application
+        run: |
+          echo "🛑 Parando aplicação existente..."
+          ssh -o ConnectTimeout=30 ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            echo 'Parando processos Java...'
+            sudo pkill -f java || echo 'Nenhum processo Java encontrado'
             sleep 2
             echo '✅ Aplicação parada'
-          " || echo "⚠️  Ignorando erro na parada"
-          
-          # Fazer upload do JAR
+          " || echo "⚠️ Ignorando erro na parada"
+
+      - name: Upload JAR file
+        run: |
           echo "📤 Enviando arquivo JAR..."
-          scp -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted \
+          scp -o ConnectTimeout=30 \
             build/libs/projetoC-0.0.1-SNAPSHOT.jar \
-            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/ || exit 1
-          
-          # Iniciar aplicação
-          echo "🎯 Iniciando nova aplicação..."
-          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key_encrypted ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/
+          echo "✅ Upload concluído"
+
+      - name: Start application
+        run: |
+          echo "🚀 Iniciando aplicação..."
+          ssh -o ConnectTimeout=30 ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             cd /home/ubuntu/backend/
-            echo '📋 Conteúdo do diretório:'
+          
+            echo '📋 Verificando arquivos...'
             ls -la
-            echo '🚀 Iniciando aplicação Java...'
+          
+            echo '🔧 Iniciando aplicação Java...'
+            # Usar nohup para manter a aplicação rodando após desconexão
             nohup java -jar projetoC-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+          
             echo '⏳ Aguardando inicialização...'
-            sleep 10
-            echo '📊 Processos Java:'
-            ps aux | grep java
+            sleep 15
+          
+            echo '📊 Verificando status:'
+            ps aux | grep java | grep -v grep
+          
             echo '📄 Últimas linhas do log:'
-            tail -10 app.log
-            echo '✅ Deploy concluído com sucesso!'
+            tail -20 app.log || echo 'Log ainda não disponível'
+          
+            echo '✅ Aplicação implantada com sucesso!'
           "
