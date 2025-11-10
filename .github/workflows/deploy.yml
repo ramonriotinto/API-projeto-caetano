@@ -54,25 +54,32 @@ jobs:
         run: |
           echo "🚀 Iniciando deploy..."
           
-          # Parar aplicação existente
+          # Parar aplicação existente de forma mais segura
           echo "1. Parando aplicação existente..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
-            sudo pkill -f java || echo 'Nenhum processo Java encontrado'
+            echo 'Verificando processos Java...'
+            ps aux | grep java | grep -v grep || echo 'Nenhum processo Java encontrado'
+            echo 'Parando processos Java...'
+            sudo pkill -f 'java.*projetoC' || echo 'Nenhum processo específico encontrado'
+            pkill -f java || echo 'Nenhum processo Java geral encontrado'
             sleep 2
-          "
-          
+            echo '✅ Aplicação parada'
+          " || echo "⚠️ Ignorando erro na parada - continuando..."
+
           # Criar diretório se não existir
           echo "2. Preparando diretório..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             mkdir -p /home/ec2-user/backend/
-          "
-          
+            echo 'Diretório preparado'
+          " || echo "⚠️ Ignorando erro no diretório - continuando..."
+
           # Fazer upload do JAR
           echo "3. Enviando arquivo JAR..."
           scp -i ~/.ssh/key.pem \
             build/libs/projetoC-0.0.1-SNAPSHOT.jar \
             ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ec2-user/backend/
-          
+          echo "✅ Upload concluído"
+
           # Iniciar aplicação
           echo "4. Iniciando aplicação..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
@@ -80,12 +87,18 @@ jobs:
             echo '📋 Arquivos no diretório:'
             ls -la
             echo '🔧 Iniciando aplicação Java...'
-            nohup java -jar projetoC-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
-            echo '⏳ Aguardando inicialização...'
-            sleep 15
-            echo '📊 Status da aplicação:'
-            ps aux | grep java | grep -v grep
-            echo '📄 Últimas linhas do log:'
-            tail -20 app.log || echo 'Log ainda não disponível'
-            echo '✅ Aplicação implantada com sucesso!'
+            # Verificar se o JAR existe
+            if [ -f 'projetoC-0.0.1-SNAPSHOT.jar' ]; then
+              nohup java -jar projetoC-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+              echo '⏳ Aguardando inicialização...'
+              sleep 15
+              echo '📊 Status da aplicação:'
+              ps aux | grep java | grep -v grep
+              echo '📄 Últimas linhas do log:'
+              tail -20 app.log || echo 'Log ainda não disponível'
+              echo '✅ Aplicação implantada com sucesso!'
+            else
+              echo '❌ ERRO: Arquivo JAR não encontrado!'
+              exit 1
+            fi
           "
