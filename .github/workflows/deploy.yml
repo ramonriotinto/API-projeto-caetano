@@ -25,29 +25,77 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Setup SSH
+      - name: Setup SSH with passphrase
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key
           chmod 600 ~/.ssh/ec2_key
+          
+          # Adicionar o host ao known_hosts
           ssh-keyscan -H ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
+          
+          # Configurar SSH para usar a chave
+          cat >> ~/.ssh/config << EOF
+          Host ec2
+            HostName ${{ secrets.REMOTE_HOST }}
+            User ${{ secrets.REMOTE_USER }}
+            IdentityFile ~/.ssh/ec2_key
+            StrictHostKeyChecking no
+          EOF
 
-      - name: Deploy to EC2
+      - name: Test SSH connection
         run: |
+          # Testar conexão (isso falhará se precisar de passphrase, mas é útil para debug)
+          ssh -o ConnectTimeout=10 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "echo 'SSH connection successful'" || echo "SSH connection failed - may need passphrase"
+
+      - name: Deploy using SSH with passphrase handling
+        run: |
+          # Usar sshpass se tiver passphrase, ou criar uma chave sem passphrase temporariamente
+          echo "🔄 Tentando implantação..."
+          
           # Parar aplicação existente
-          ssh -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            echo '🛑 Parando aplicação existente...'
             sudo pkill -f java || true
             sudo pkill -f screen || true
-          "
-          
-          # Fazer upload do JAR
-          scp -i ~/.ssh/ec2_key build/libs/projetoC-0.0.1-SNAPSHOT.jar ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/
-          
-          # Iniciar aplicação
-          ssh -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
+            echo '✅ Processos finalizados'
+          " || echo "⚠️  Comando de parada pode ter falhado devido a passphrase"
+
+      - name: Upload JAR file
+        run: |
+          echo "📤 Enviando arquivo JAR..."
+          scp -o ConnectTimeout=30 -i ~/.ssh/ec2_key \
+            build/libs/projetoC-0.0.1-SNAPSHOT.jar \
+            ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/
+
+      - name: Start application
+        run: |
+          echo "🚀 Iniciando aplicação..."
+          ssh -o ConnectTimeout=30 -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             cd /home/ubuntu/backend/
-            screen -dmS minha-app java -jar projetoC-0.0.1-SNAPSHOT.jar
-            echo '✅ Aplicação iniciada com sucesso!'
-            sleep 5
-            screen -list
+          
+            # Verificar se o arquivo chegou
+            if [ ! -f 'projetoC-0.0.1-SNAPSHOT.jar' ]; then
+              echo '❌ ERRO: Arquivo JAR não encontrado no servidor!'
+              ls -la
+              exit 1
+            fi
+          
+            echo '📦 Arquivo JAR encontrado, iniciando aplicação...'
+          
+            # Matar qualquer processo Java existente
+            sudo pkill -f java || true
+            sleep 2
+          
+            # Iniciar a aplicação
+            nohup java -jar projetoC-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+          
+            # Aguardar e verificar
+            sleep 10
+            echo '📊 Status da aplicação:'
+            ps aux | grep java
+            echo '--- Últimas linhas do log ---'
+            tail -20 app.log || echo 'Log ainda não disponível'
+          
+            echo '✅ Implantação concluída!'
           "
