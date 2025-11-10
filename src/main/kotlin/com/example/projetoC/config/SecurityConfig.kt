@@ -49,6 +49,7 @@ class SecurityConfig (
                     ).permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .requestMatchers("/auth/login").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/users").permitAll()
                     .requestMatchers(HttpMethod.GET, "/users").hasAuthority("ROLE_SUPER_USER")
                     .requestMatchers(HttpMethod.GET, "/users/**").authenticated()
                     .requestMatchers(HttpMethod.PUT, "/users/**").authenticated()

@@ -21,7 +21,7 @@ class UserController (
 
     @Operation(
         summary = "Criar usuário",
-        description = "Cria um novo usuário (endpoint público)",
+        description = "Cria um novo usuário (endpoint público - não requer autenticação)",
         responses = [
             ApiResponse(
                 responseCode = "201",
