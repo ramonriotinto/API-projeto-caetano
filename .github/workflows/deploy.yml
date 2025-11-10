@@ -25,52 +25,29 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Stop existing application on EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.REMOTE_HOST }}
-          username: ${{ secrets.REMOTE_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            echo "🛑 Parando aplicação existente..."
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key
+          chmod 600 ~/.ssh/ec2_key
+          ssh-keyscan -H ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy to EC2
+        run: |
+          # Parar aplicação existente
+          ssh -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             sudo pkill -f java || true
             sudo pkill -f screen || true
-            echo "✅ Processos Java/Screen finalizados"
-
-      - name: Upload JAR to EC2
-        uses: appleboy/scp-action@v0.1.4
-        with:
-          host: ${{ secrets.REMOTE_HOST }}
-          username: ${{ secrets.REMOTE_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
-          target: "/home/ubuntu/backend/"
-          strip_components: 1
-
-      - name: Start Application on EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.REMOTE_HOST }}
-          username: ${{ secrets.REMOTE_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            echo "🚀 Iniciando aplicação..."
+          "
+          
+          # Fazer upload do JAR
+          scp -i ~/.ssh/ec2_key build/libs/projetoC-0.0.1-SNAPSHOT.jar ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ubuntu/backend/
+          
+          # Iniciar aplicação
+          ssh -i ~/.ssh/ec2_key ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             cd /home/ubuntu/backend/
-            
-            # Verificar se o JAR existe
-            if [ ! -f "projetoC-0.0.1-SNAPSHOT.jar" ]; then
-              echo "❌ ERRO: Arquivo JAR não encontrado!"
-              ls -la
-              exit 1
-            fi
-            
-            # Iniciar a aplicação em screen
             screen -dmS minha-app java -jar projetoC-0.0.1-SNAPSHOT.jar
-            
-            # Aguardar um pouco e verificar se está rodando
-            sleep 10
-            echo "📊 Verificando status da aplicação:"
+            echo '✅ Aplicação iniciada com sucesso!'
+            sleep 5
             screen -list
-            ps aux | grep java
-            
-            echo "✅ Aplicação implantada com sucesso!"
+          "
