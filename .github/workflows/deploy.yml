@@ -17,27 +17,7 @@ jobs:
       - name: Checkout the code
         uses: actions/checkout@v4
 
-      - name: Load API_PROJETO_CAETANO secret into env (preserve multiline SSH key)
-        shell: bash
-        run: |
-          echo "Carregando secret API_PROJETO_CAETANO..."
-          SECRET="${{ secrets.API_PROJETO_CAETANO }}"
-
-          # extrai EC2_HOST e EC2_USERNAME
-          EC2_HOST=$(printf "%s\n" "$SECRET" | grep '^EC2_HOST=' | head -n1 | cut -d'=' -f2-)
-          EC2_USERNAME=$(printf "%s\n" "$SECRET" | grep '^EC2_USERNAME=' | head -n1 | cut -d'=' -f2-)
-
-          # extrai EC2_SSH_KEY (tudo após a linha EC2_SSH_KEY=)
-          EC2_SSH_KEY=$(printf "%s\n" "$SECRET" | awk 'BEGIN{found=0} /^EC2_SSH_KEY=/{found=1; sub(/^EC2_SSH_KEY=/,""); print; next} found{print}')
-
-          # exporta para GITHUB_ENV (preserva novas linhas usando heredoc style)
-          echo "EC2_HOST=$EC2_HOST" >> $GITHUB_ENV
-          echo "EC2_USERNAME=$EC2_USERNAME" >> $GITHUB_ENV
-          echo "EC2_SSH_KEY<<'EOF'" >> $GITHUB_ENV
-          printf '%s\n' "$EC2_SSH_KEY" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
-
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v3
         with:
           distribution: temurin
@@ -52,81 +32,39 @@ jobs:
       - name: Execute Gradle build
         run: ./gradlew build -x test
 
-      - name: Deploy to my EC2 instance (copy JAR)
+      - name: Rename JAR for deployment
+        run: mv build/libs/projetoC-0.0.1-SNAPSHOT.jar
+
+      - name: Deploy to EC2 instance
         uses: easingthemes/ssh-deploy@v2.1.5
         env:
-          SSH_PRIVATE_KEY: ${{ env.EC2_SSH_KEY }}
-          SOURCE: "build/libs/*.jar"
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
+          SOURCE: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
           ARGS: "-rlgoDzvc -i"
-          REMOTE_HOST: ${{ env.EC2_HOST }}
-          REMOTE_USER: ${{ env.EC2_USERNAME }}
-          TARGET: "/home/${{ env.EC2_USERNAME }}/backend/"
+          REMOTE_HOST: ${{ secrets.REMOTE_HOST }}
+          REMOTE_USER: ${{ secrets.REMOTE_USER }}
+          TARGET: "/home/ubuntu/backend/"
           SCRIPT_BEFORE: |
             whoami
-            ls -al
-            # tenta parar processos Java antigos (não falha se não achar)
-            pkill -f "java -jar" || true
-            # garante diretório destino
-            mkdir -p /home/${{ env.EC2_USERNAME }}/backend
-            chown -R ${{ env.EC2_USERNAME }}:$((id -gn ${{ env.EC2_USERNAME }} 2>/dev/null || echo ${{ env.EC2_USERNAME }})) /home/${{ env.EC2_USERNAME }}/backend || true
-            ls -al /home/${{ env.EC2_USERNAME }}/backend
+            ls -al /home/ubuntu/backend/
+            sudo killall screen || true
+            sudo killall java || true
 
-      - name: SSH - Initiate Backend (stop + start)
-        uses: appleboy/ssh-action@v0.1.10
+      - name: SSH - Initiate Backend
+        uses: appleboy/ssh-action@v1.0.3
         with:
           command_timeout: "2m"
-          host: ${{ env.EC2_HOST }}
-          username: ${{ env.EC2_USERNAME }}
-          key: ${{ env.EC2_SSH_KEY }}
+          host: ${{ secrets.REMOTE_HOST }}
+          username: ${{ secrets.REMOTE_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            set -e
-            cd /home/${{ env.EC2_USERNAME }}/backend || exit 1
-            echo "Diretório atual: $(pwd)"
-            echo "Arquivos no diretório:"
-            ls -al
-
-            # pega o JAR mais recente (último modificado)
-            JAR_FILE=$(ls -1t *.jar 2>/dev/null | head -n 1 || true)
-            if [ -z "$JAR_FILE" ]; then
-              echo "❌ Nenhum JAR encontrado em /home/${{ env.EC2_USERNAME }}/backend"
-              exit 1
-            fi
-            echo "Usando JAR: $JAR_FILE"
-
-            # parar qualquer instância anterior (tenta screen, depois procura java)
-            if command -v screen >/dev/null 2>&1; then
-              echo "Tentando parar screen existente (se houver)..."
-              screen -S projetoC -X quit || true
-            fi
-
-            # matar processos java rodando com esse jar (se houver)
-            pkill -f "$JAR_FILE" || true
-            sleep 2
-
-            # garantir java instalado
-            if ! command -v java >/dev/null 2>&1; then
-              echo "Java não encontrado. Instalando Amazon Corretto 17..."
-              sudo yum install -y java-17-amazon-corretto-devel
-            fi
-
-            # iniciar: prefere screen, se não existir usa nohup
-            if command -v screen >/dev/null 2>&1; then
-              echo "Iniciando com screen..."
-              screen -S projetoC -X quit || true
-              screen -dmS projetoC bash -c "exec java -jar /home/${{ env.EC2_USERNAME }}/backend/$JAR_FILE >> /home/${{ env.EC2_USERNAME }}/backend/app.log 2>&1"
-            else
-              echo "screen não encontrado — iniciando com nohup &"
-              nohup java -jar /home/${{ env.EC2_USERNAME }}/backend/$JAR_FILE >> /home/${{ env.EC2_USERNAME }}/backend/app.log 2>&1 &
-            fi
-
-            sleep 5
-            echo "Verificando processo..."
-            if pgrep -f "$JAR_FILE" >/dev/null 2>&1; then
-              echo "✅ Aplicação iniciada!"
-              echo "Últimas linhas do log:"
-              tail -n 50 /home/${{ env.EC2_USERNAME }}/backend/app.log || true
-            else
-              echo "❌ Aplicação NÃO subiu corretamente — mostrando log completo:"
-              tail -n 200 /home/${{ env.EC2_USERNAME }}/backend/app.log || true
-              exit 1
-            fi
+            whoami
+            ls -al /home/ubuntu/backend/
+            cd /home/ubuntu/backend/
+            # Iniciar a aplicação
+            screen -d -m java -jar projetoC-0.0.1-SNAPSHOT.jar
+            echo "Aplicação iniciada em screen"
+            sleep 10
+            # Verificar se está rodando
+            screen -list
+            ps aux | grep java
