@@ -25,51 +25,56 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Setup SSH with correct key
+      - name: Setup SSH with new key
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           
-          # Usar a MESMA chave que você usa no seu computador
+          # Usar a NOVA chave que você gerou
           echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/key.pem
           chmod 600 ~/.ssh/key.pem
           
-          # Adicionar o host aos known hosts
+          # Verificar a chave
+          echo "🔍 Verificando chave..."
+          ssh-keygen -l -f ~/.ssh/key.pem
+          
+          # Adicionar host conhecido
           ssh-keyscan -H ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
           
-          echo "🔑 Configuração SSH concluída"
+          echo "✅ SSH configurado"
 
-      - name: Test SSH connection
+      - name: Test SSH Connection
         run: |
-          echo "🔍 Testando conexão SSH..."
+          echo "🔍 Testando conexão..."
           ssh -o ConnectTimeout=10 -i ~/.ssh/key.pem \
             ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} \
-            "echo '✅ Conexão SSH bem-sucedida!'" || echo "❌ Falha na conexão SSH"
+            "echo '✅ SSH conectado com sucesso!'" || echo "❌ Falha na conexão"
 
       - name: Deploy Application
         run: |
-          echo "🚀 Executando deploy completo..."
+          echo "🚀 Iniciando deploy..."
           
           # Parar aplicação existente
+          echo "1. Parando aplicação existente..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
-            echo '🛑 Parando aplicação existente...'
             sudo pkill -f java || echo 'Nenhum processo Java encontrado'
             sleep 2
           "
           
           # Criar diretório se não existir
+          echo "2. Preparando diretório..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             mkdir -p /home/ec2-user/backend/
           "
           
           # Fazer upload do JAR
-          echo "📤 Enviando arquivo JAR..."
+          echo "3. Enviando arquivo JAR..."
           scp -i ~/.ssh/key.pem \
             build/libs/projetoC-0.0.1-SNAPSHOT.jar \
             ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }}:/home/ec2-user/backend/
           
           # Iniciar aplicação
-          echo "🎯 Iniciando aplicação..."
+          echo "4. Iniciando aplicação..."
           ssh -i ~/.ssh/key.pem ${{ secrets.REMOTE_USER }}@${{ secrets.REMOTE_HOST }} "
             cd /home/ec2-user/backend/
             echo '📋 Arquivos no diretório:'
