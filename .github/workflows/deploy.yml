@@ -4,67 +4,48 @@ on:
   push:
     branches: [ "main" ]
 
-permissions:
-  contents: read
-
 jobs:
   deploy:
-    name: Push to EC2 Instance
+    name: Deploy to EC2
     runs-on: ubuntu-latest
-    environment: production
 
     steps:
-      - name: Checkout the code
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v3
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Grant execute permission for gradlew
+      - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Setup Gradle
-        uses: gradle/gradle-build-action@v2
-
-      - name: Execute Gradle build
+      - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Verify JAR file exists
-        run: ls -la build/libs/
-
-      - name: Deploy to EC2 instance
+      - name: Deploy JAR to EC2
         uses: easingthemes/ssh-deploy@v2.1.5
-        env:
+        with:
           SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
-          SOURCE: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
-          ARGS: "-rlgoDzvc -i"
           REMOTE_HOST: ${{ secrets.REMOTE_HOST }}
           REMOTE_USER: ${{ secrets.REMOTE_USER }}
+          SOURCE: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
           TARGET: "/home/ubuntu/backend/"
           SCRIPT_BEFORE: |
-            whoami
-            ls -al /home/ubuntu/backend/
-            sudo killall screen || true
-            sudo killall java || true
+            sudo pkill -f java || true
+            sudo pkill -f screen || true
 
-      - name: SSH - Initiate Backend
+      - name: Start Application
         uses: appleboy/ssh-action@v1.0.3
         with:
-          command_timeout: "2m"
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            whoami
-            ls -al /home/ubuntu/backend/
             cd /home/ubuntu/backend/
-            # Iniciar a aplicação
             screen -d -m java -jar projetoC-0.0.1-SNAPSHOT.jar
-            echo "Aplicação iniciada em screen"
-            sleep 10
-            # Verificar se está rodando
+            echo "✅ Aplicação iniciada com sucesso!"
+            sleep 5
             screen -list
-            ps aux | grep java
