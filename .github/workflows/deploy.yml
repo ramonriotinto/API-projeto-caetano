@@ -25,27 +25,52 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Deploy JAR to EC2
-        uses: easingthemes/ssh-deploy@v2.1.5
-        with:
-          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
-          REMOTE_HOST: ${{ secrets.REMOTE_HOST }}
-          REMOTE_USER: ${{ secrets.REMOTE_USER }}
-          SOURCE: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
-          TARGET: "/home/ubuntu/backend/"
-          SCRIPT_BEFORE: |
-            sudo pkill -f java || true
-            sudo pkill -f screen || true
-
-      - name: Start Application
+      - name: Stop existing application on EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            echo "🛑 Parando aplicação existente..."
+            sudo pkill -f java || true
+            sudo pkill -f screen || true
+            echo "✅ Processos Java/Screen finalizados"
+
+      - name: Upload JAR to EC2
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host: ${{ secrets.REMOTE_HOST }}
+          username: ${{ secrets.REMOTE_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "build/libs/projetoC-0.0.1-SNAPSHOT.jar"
+          target: "/home/ubuntu/backend/"
+          strip_components: 1
+
+      - name: Start Application on EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.REMOTE_HOST }}
+          username: ${{ secrets.REMOTE_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            echo "🚀 Iniciando aplicação..."
             cd /home/ubuntu/backend/
-            screen -d -m java -jar projetoC-0.0.1-SNAPSHOT.jar
-            echo "✅ Aplicação iniciada com sucesso!"
-            sleep 5
+            
+            # Verificar se o JAR existe
+            if [ ! -f "projetoC-0.0.1-SNAPSHOT.jar" ]; then
+              echo "❌ ERRO: Arquivo JAR não encontrado!"
+              ls -la
+              exit 1
+            fi
+            
+            # Iniciar a aplicação em screen
+            screen -dmS minha-app java -jar projetoC-0.0.1-SNAPSHOT.jar
+            
+            # Aguardar um pouco e verificar se está rodando
+            sleep 10
+            echo "📊 Verificando status da aplicação:"
             screen -list
+            ps aux | grep java
+            
+            echo "✅ Aplicação implantada com sucesso!"
