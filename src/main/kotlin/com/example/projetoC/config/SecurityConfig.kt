@@ -54,6 +54,11 @@ class SecurityConfig (
                     .requestMatchers(HttpMethod.GET, "/users/**").authenticated()
                     .requestMatchers(HttpMethod.PUT, "/users/**").authenticated()
                     .requestMatchers(HttpMethod.DELETE, "/users/**").authenticated()
+                    .requestMatchers(HttpMethod.POST, "/institutions").authenticated()
+                    .requestMatchers(HttpMethod.GET, "/institutions").hasAuthority("ROLE_SUPER_USER")
+                    .requestMatchers(HttpMethod.GET, "/institutions/**").authenticated()
+                    .requestMatchers(HttpMethod.PUT, "/institutions/**").authenticated()
+                    .requestMatchers(HttpMethod.DELETE, "/institutions/**").hasAuthority("ROLE_SUPER_USER")
                     .anyRequest().authenticated()
             }
             .addFilterBefore(

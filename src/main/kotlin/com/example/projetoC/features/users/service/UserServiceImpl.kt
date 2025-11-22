@@ -147,7 +147,7 @@ class UserServiceImpl(
         repository.deleteById(id)
     }
 
-    private fun getCurrentUser(login: String): UserEntity {
+    override fun getCurrentUser(login: String): UserEntity {
         val user = findByLogin(login)
         if (user == null) {
             throw UserNotFoundException("Usuário autenticado não encontrado")

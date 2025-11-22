@@ -1,5 +1,6 @@
 package com.example.projetoC.features.users.entities
 
+import com.example.projetoC.features.institutions.entities.InstitutionEntity
 import jakarta.persistence.*
 import kotlinx.serialization.Serializable
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -34,6 +35,9 @@ data class UserEntity(
 
     @Column()
     val superUser: Boolean,
+
+    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
+    var institution: InstitutionEntity? = null
 ) {
     fun checkPassword(rawPassword: String, passwordEncoder: PasswordEncoder): Boolean {
         return passwordEncoder.matches(rawPassword, this.password)

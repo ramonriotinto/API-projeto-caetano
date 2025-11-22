@@ -14,4 +14,5 @@ interface IUserService {
     fun findUserById(currentUserLogin: String, id: Long): UserResponse
     fun updateUser(currentUserLogin: String, id: Long, updateRequest: UpdateUserRequest): UserResponse
     fun deleteUser(currentUserLogin: String, id: Long)
+    fun getCurrentUser(login: String): UserEntity
 }
