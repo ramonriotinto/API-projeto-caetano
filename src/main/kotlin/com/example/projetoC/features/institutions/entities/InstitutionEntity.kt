@@ -1,5 +1,6 @@
 package com.example.projetoC.features.institutions.entities
 
+import com.example.projetoC.features.space.entities.SpaceEntity
 import com.example.projetoC.features.users.entities.UserEntity
 import jakarta.persistence.*
 import kotlinx.serialization.Serializable
@@ -43,7 +44,10 @@ data class InstitutionEntity(
 
     @OneToOne
     @JoinColumn(name = "user_id", referencedColumnName = "id")
-    var user: UserEntity? = null
+    var user: UserEntity? = null,
+
+    @OneToMany(mappedBy = "institution", cascade = [CascadeType.ALL], orphanRemoval = true)
+    var spaces: List<SpaceEntity> = mutableListOf(),
 ) {
     fun breakRelationship() {
         this.user?.institution = null
