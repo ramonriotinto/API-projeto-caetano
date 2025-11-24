@@ -1,5 +1,6 @@
 package com.example.projetoC.features.institutions.entities
 
+import com.example.projetoC.features.events.entities.EventsEntity
 import com.example.projetoC.features.space.entities.SpaceEntity
 import com.example.projetoC.features.users.entities.UserEntity
 import jakarta.persistence.*
@@ -24,7 +25,7 @@ data class InstitutionEntity(
     @Column
     var type: Boolean?,
 
-    @Column(nullable = false, length = 90)
+    @Column(nullable = false, length = 150)
     var address: String?,
 
     @Column(length = 15)
@@ -48,6 +49,9 @@ data class InstitutionEntity(
 
     @OneToMany(mappedBy = "institution", cascade = [CascadeType.ALL], orphanRemoval = true)
     var spaces: List<SpaceEntity> = mutableListOf(),
+
+    @OneToMany(mappedBy = "institution", cascade = [CascadeType.ALL], orphanRemoval = true)
+    var events: List<EventsEntity> = mutableListOf(),
 ) {
     fun breakRelationship() {
         this.user?.institution = null

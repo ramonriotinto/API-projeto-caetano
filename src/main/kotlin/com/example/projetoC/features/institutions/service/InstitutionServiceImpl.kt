@@ -7,7 +7,6 @@ import com.example.projetoC.features.institutions.dto.UpdateInstitutionRequest
 import com.example.projetoC.features.institutions.entities.InstitutionEntity
 import com.example.projetoC.features.institutions.exceptions.InstitutionNotFoundException
 import com.example.projetoC.features.institutions.repository.InstitutionRepository
-import com.example.projetoC.features.users.exceptions.UserNotFoundException
 import com.example.projetoC.features.users.service.IUserService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
