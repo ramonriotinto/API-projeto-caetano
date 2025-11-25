@@ -43,10 +43,7 @@ class EventServiceImpl(
         return savedEvent.toResponse()
     }
 
-    override fun findAllEvents(currentUserLogin: String): List<EventResponse> {
-        val currentUser = userService.findByLogin(currentUserLogin)
-            ?: throw IllegalArgumentException("Usuário não encontrado")
-
+    override fun findAllEvents(): List<EventResponse> {
         return eventRepository.findAll().map { it.toResponse() }
     }
 

@@ -7,7 +7,7 @@ import com.example.projetoC.features.events.dto.UpdateEventRequest
 interface IEventService {
     fun createEvent(createEventRequest: CreateEventRequest, currentUserLogin: String): EventResponse
 
-    fun findAllEvents(currentUserLogin: String): List<EventResponse>
+    fun findAllEvents(): List<EventResponse>
 
     fun findEventById(currentUserLogin: String, id: Long): EventResponse
 

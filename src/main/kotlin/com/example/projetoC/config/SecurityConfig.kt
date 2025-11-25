@@ -59,6 +59,12 @@ class SecurityConfig (
                     .requestMatchers(HttpMethod.GET, "/institutions/**").authenticated()
                     .requestMatchers(HttpMethod.PUT, "/institutions/**").authenticated()
                     .requestMatchers(HttpMethod.DELETE, "/institutions/**").hasAuthority("ROLE_SUPER_USER")
+                    .requestMatchers(HttpMethod.GET, "/events").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/comments").authenticated()
+                    .requestMatchers(HttpMethod.GET, "/comments").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/comments/**").authenticated()
+                    .requestMatchers(HttpMethod.PUT, "/comments/**").authenticated()
+                    .requestMatchers(HttpMethod.DELETE, "/comments/**").authenticated()
                     .anyRequest().authenticated()
             }
             .addFilterBefore(

@@ -58,8 +58,8 @@ class EventController(
         ]
     )
     @GetMapping
-    fun getAllEvents(authentication: Authentication): List<EventResponse> {
-        return eventService.findAllEvents(authentication.name)
+    fun getAllEvents(): List<EventResponse> {
+        return eventService.findAllEvents()
     }
 
     @Operation(

@@ -1,5 +1,6 @@
 package com.example.projetoC.features.users.entities
 
+import com.example.projetoC.features.comments.entities.CommentsEntity
 import com.example.projetoC.features.institutions.entities.InstitutionEntity
 import jakarta.persistence.*
 import kotlinx.serialization.Serializable
@@ -37,7 +38,10 @@ data class UserEntity(
     val superUser: Boolean,
 
     @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
-    var institution: InstitutionEntity? = null
+    var institution: InstitutionEntity? = null,
+
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = [CascadeType.ALL])
+    var comments: List<CommentsEntity> = mutableListOf()
 ) {
     fun checkPassword(rawPassword: String, passwordEncoder: PasswordEncoder): Boolean {
         return passwordEncoder.matches(rawPassword, this.password)
